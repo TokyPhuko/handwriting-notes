@@ -2,11 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildGlyphTable, layoutDocument, joinUnits, segmentWord } from '../../js/layout.js';
-import { LOWER, UPPER, DIGITS, PUNCT } from '../../js/charset.js';
+import { ALL_CHARS } from '../../js/charset.js';
+import { buildTemplatePlan } from '../../js/template.js';
 
 function makeProfile() {
   const glyphs = {};
-  for (const ch of Array.from(LOWER + UPPER + DIGITS + PUNCT + ' ')) {
+  for (const ch of ALL_CHARS.concat(' ')) {
     glyphs[ch] = [{
       mask: new Uint8Array(0), w: ch === ' ' ? 2 : 5, h: 7,
       entry: { x: 0.8, y: 6.5 }, exit: { x: ch === ' ' ? 1.8 : 4.5, y: 6.5 },
@@ -28,6 +29,13 @@ const settings = {
   marginLeft: 20, marginRight: 20, marginTop: 18, marginBottom: 18,
   indentMM: 10, paragraphMM: 0,
 };
+
+test('шаблон покрывает весь набор: кириллица, латиница, цифры, математика', () => {
+  const keys = new Set(buildTemplatePlan().flat().map((it) => it.key));
+  for (const ch of ALL_CHARS) assert.ok(keys.has(ch), `в шаблоне нет символа ${JSON.stringify(ch)}`);
+  for (const ch of ['√', '∞', '≤', 'z', 'Q', 'ё']) assert.ok(keys.has(ch));
+  for (const p of ['ст', 'но', 'то']) assert.ok(keys.has(p), `в шаблоне нет пары ${p}`);
+});
 
 test('длинный текст переносится по словам, без дефисов и выхода за поля', () => {
   const table = buildGlyphTable(makeProfile(), settings.sizeMM);

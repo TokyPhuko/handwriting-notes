@@ -14,11 +14,11 @@ export const SHEET = {
   markerBL: { x: 8, y: 283 },
   gridLeft: 15,
   gridTop: 32,
-  cellW: 18,
-  cellH: 20,
-  cols: 10,
-  rows: 12,
-  baselineFromTop: 14, // мм от верха ячейки до базовой линии
+  cellW: 13,
+  cellH: 14,
+  cols: 13,
+  rows: 17,
+  baselineFromTop: 10, // мм от верха ячейки до базовой линии
 };
 
 export const PX_PER_MM = 10; // разрешение канонического изображения листа

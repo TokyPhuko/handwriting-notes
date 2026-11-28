@@ -2,7 +2,7 @@
 // Лицензия: MIT.
 
 import { $, $$, el, debounce, downloadBlob, downloadBytes, formatDate, clamp } from './util.js';
-import { ALL_CHARS, LOWER, UPPER, DIGITS, PUNCT, PAIRS2, XHEIGHT_CHARS } from './charset.js';
+import { ALL_CHARS, LOWER, UPPER, DIGITS, PUNCT, LATIN_LOWER, LATIN_UPPER, MATH, PAIRS2, XHEIGHT_CHARS, CHARSET_SIZE } from './charset.js';
 import {
   SHEET, PX_PER_MM, toGray, binarizeAdaptive, dropSmallComponents,
   extractCell, cellRects, computeAnchors,
@@ -13,7 +13,7 @@ import {
   profileFromJSON, contactSheet, profilePpm,
 } from './profile.js';
 import { processScan, recropCell, requestPreview, requestBinaryPreview } from './scanclient.js';
-import { buildGlyphTable, layoutDocument, SENTINEL_START, SENTINEL_END } from './layout.js';
+import { buildGlyphTable, layoutDocument, lineStepMM, SENTINEL_START, SENTINEL_END } from './layout.js';
 import { renderPageCanvas, thicknessRadiusMM } from './render.js';
 import { downloadPDF, downloadPNGs, EXPORT_DPI } from './exporter.js';
 import { analyzeText, extractPDFText, findUnsupported } from './textinput.js';
@@ -142,7 +142,7 @@ function profileSummary() {
 function updateProfileInfo() {
   const { st, sources } = profileSummary();
   const lines = [];
-  lines.push(`Символов: ${st.chars} из ${LOWER.length + UPPER.length + DIGITS.length + PUNCT.length}, пар: ${st.pairs}, образцов: ${st.totalSamples}`);
+  lines.push(`Символов: ${st.chars} из ${CHARSET_SIZE}, пар: ${st.pairs}, образцов: ${st.totalSamples}`);
   lines.push(`Высота строчных: ${state.profile.xHeightMM} мм, разрешение образцов: ${Math.round(profilePpm(state.profile))} px/мм`);
   if (sources.length) lines.push(`Источники: ${sources.join(', ')}`);
   if (st.missing.length) {
@@ -173,6 +173,7 @@ function recompute() {
   state.analyzed = analyzeText(state.text, st);
   renderSpecialsList();
   const table = buildGlyphTable(state.profile, st.sizeMM);
+  st.__lineStep = lineStepMM(table, st);
   const eff = effectiveSettings();
   const res = layoutDocument(state.analyzed.text, table, eff, state.analyzed.specials);
   state.layout = res;

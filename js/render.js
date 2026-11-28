@@ -17,7 +17,7 @@ export function paintBackground(ctx, st, P) {
     ctx.strokeStyle = st.ruledColor || '#c9d6e8';
     ctx.lineWidth = Math.max(0.6, 0.12 * P);
     const first = (st.marginTop + st.sizeMM * 1.5) * P;
-    const step = st.lineMM * P;
+    const step = (st.__lineStep ?? Math.max(st.lineMM, st.sizeMM * 1.35)) * P;
     ctx.beginPath();
     for (let y = first; y <= H - st.marginBottom * P; y += step) {
       ctx.moveTo(st.marginLeft * P * 0.6, Math.round(y) + 0.5);

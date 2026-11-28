@@ -4,9 +4,9 @@
 export const DEFAULT_SETTINGS = {
   // Почерк
   sizeMM: 7,
-  lineMM: 9,
+  lineMM: 12,
   wordMM: 2.5,
-  overlapMM: 0.7,
+  overlapMM: 0.4,
   anchorStrength: 0.65,
   anchorClampMM: 2.2,
   thicknessMM: 0,

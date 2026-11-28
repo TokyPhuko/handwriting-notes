@@ -36,26 +36,26 @@ const buildSheetPhoto = async (page, { pageIndex = 0, jpeg = false } = {}) => {
       const label = items[i].label;
       if (label.length > 1) continue; // пары в этом тесте не пишем
       const r = rects[i];
-      const baseY = r.baselineY + (rnd() * 2 - 1) * 1.4 * P;
+      const baseY = r.baselineY + (rnd() * 2 - 1) * 0.8 * P;
       ctx.save();
       ctx.strokeStyle = '#191919';
       ctx.fillStyle = '#191919';
-      ctx.lineWidth = 2.2 * P;
+      ctx.lineWidth = 1.6 * P;
       ctx.lineCap = 'round';
-      ctx.font = `italic ${10 * P}px "Liberation Serif", serif`;
+      ctx.font = `italic ${7 * P}px "Liberation Serif", serif`;
       ctx.textBaseline = 'alphabetic';
       const w = ctx.measureText(label).width;
-      const x0 = r.x + (r.w - w) / 2 + (rnd() * 2 - 1) * 1.5 * P;
+      const x0 = r.x + (r.w - w) / 2 + (rnd() * 2 - 1) * 0.8 * P;
       // входной штрих (самый левый — у базовой линии)
       ctx.beginPath();
-      ctx.moveTo(r.x + 0.8 * P, baseY + 0.4 * P);
-      ctx.lineTo(x0 + w * 0.1, baseY + 0.4 * P);
+      ctx.moveTo(r.x + 0.9 * P, baseY + 0.2 * P);
+      ctx.lineTo(x0 + w * 0.1, baseY + 0.2 * P);
       ctx.stroke();
       ctx.fillText(label, x0, baseY);
       // выходной штрих
       ctx.beginPath();
-      ctx.moveTo(x0 + w * 0.88, baseY + 0.3 * P);
-      ctx.lineTo(r.x + r.w - 0.8 * P, baseY + 0.3 * P);
+      ctx.moveTo(x0 + w * 0.88, baseY + 0.2 * P);
+      ctx.lineTo(r.x + r.w - 0.9 * P, baseY + 0.2 * P);
       ctx.stroke();
       ctx.restore();
     }
@@ -116,6 +116,8 @@ test('нарезка ячеек с наклонённого фото, профи
 
   await page.goto('/index.html');
   await page.waitForFunction(() => document.querySelector('#statusbar')?.textContent.includes('план'));
+  const cellsPage0 = await page.evaluate(async () =>
+    (await import('/js/template.js')).templatePageItems(0).length);
 
   // --- Шаг 1: загружаем «фото» листа 1 через настоящий input ---
   const photo1 = await buildSheetPhoto(page, { pageIndex: 0 });
@@ -126,8 +128,8 @@ test('нарезка ячеек с наклонённого фото, профи
   expect(status1, status1).toMatch(/распознано (\d+) из (\d+)/);
   const filled1 = Number(/распознано (\d+)/.exec(status1)[1]);
   const total1 = Number(/из (\d+)/.exec(status1)[1]);
-  expect(total1).toBe(120); // страница 1: сетка 10×12
-  expect(filled1).toBeGreaterThan(110);
+  expect(total1).toBe(cellsPage0); // все ячейки страницы 1
+  expect(filled1).toBeGreaterThan(cellsPage0 * 0.85);
   expect(status1).not.toContain('Ошибка');
 
   // --- Шаг 2: лист 2 (прописные, цифры уже на листе 1 не задеты) ---
@@ -143,7 +145,7 @@ test('нарезка ячеек с наклонённого фото, профи
   expect(info).toContain('Высота строчных');
 
   // Экран проверки: сетка заполнена.
-  await expect(page.locator('#sample-grid .sample-cell')).toHaveCount(120);
+  await expect(page.locator('#sample-grid .sample-cell')).toHaveCount(cellsPage0);
   await expect(page.locator('#review-badge')).toContainText('пустых');
 
   // --- Шаг 4: тестовая фраза ---

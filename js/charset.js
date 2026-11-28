@@ -6,8 +6,16 @@ export const UPPER = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫ
 export const DIGITS = '0123456789';
 // . , : ; ! ? - — ( ) " « » % № + = /
 export const PUNCT = '.,:;!?-—()"«»%№+=/';
+export const LATIN_LOWER = 'abcdefghijklmnopqrstuvwxyz';
+export const LATIN_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+// Математика: знаки действий, отношений, кнопки degrees/углы, стрелки, скобки.
+export const MATH = '±×÷≠≈≤≥√∫∑∞π→←^_{}[]<>|·°';
 
-export const ALL_CHARS = Array.from(LOWER + UPPER + DIGITS + PUNCT);
+export const ALL_CHARS = Array.from(
+  LOWER + UPPER + DIGITS + PUNCT + LATIN_LOWER + LATIN_UPPER + MATH,
+);
+/** Число различных символов в наборе (для статистики профиля). */
+export const CHARSET_SIZE = ALL_CHARS.length;
 
 /**
  * Частые пары букв русского языка (по убыванию частотности).

@@ -3,15 +3,16 @@
 // Лицензия: MIT. Идеи (маркеры, серые подписи, направляющие) — handwright (MIT).
 
 import { SHEET, PX_PER_MM } from './scan.js';
-import { LOWER, UPPER, DIGITS, PUNCT, PAIRS2 } from './charset.js';
+import { LOWER, UPPER, DIGITS, PUNCT, LATIN_LOWER, LATIN_UPPER, MATH, PAIRS2 } from './charset.js';
 
 const FONT = "'Liberation Sans', 'DejaVu Sans', 'Noto Sans', sans-serif";
 const GRAY_LABEL = '#c4c4c4';   // подпись символа
 const GRAY_BASE = '#cfcfcf';    // базовая линия
 const GRAY_TICK = '#b9b9b9';    // метки входа/выхода
 
-const TITLE_Y = 24.5;
-const HINT_Y = 27.8;
+const TITLE_Y = 22.5;
+const HINT_Y = 27.0;
+const HINT2_Y = 30.4;
 
 /**
  * План шаблона: последовательность ячеек по страницам.
@@ -22,12 +23,15 @@ export function buildTemplatePlan() {
   const addChar = (ch, n) => { for (let i = 0; i < n; i++) items.push({ kind: 'char', key: ch, label: ch }); };
   const addPair = (p, n) => { for (let i = 0; i < n; i++) items.push({ kind: 'pair', key: p, label: p }); };
 
-  // 3 повтора для строчных, 2 для остальных (как в handwright: lc×3, uc/digits×2)
+  // 3 повтора для строчных, 2 для остальных (как в handwright: lc×3, uc/digits×2).
   for (const ch of LOWER) addChar(ch, 3);
   for (const d of DIGITS) addChar(d, 2);
   for (const p of PUNCT) addChar(p, 2);
   for (const ch of UPPER) addChar(ch, 2);
   for (const p of PAIRS2) addPair(p, 2);
+  // Английский и математические символы — тоже почерком.
+  for (const ch of LATIN_LOWER + LATIN_UPPER) addChar(ch, 2);
+  for (const ch of MATH) addChar(ch, 2);
 
   const perPage = SHEET.cols * SHEET.rows;
   const pages = [];
@@ -76,12 +80,13 @@ export function paintTemplatePage(ctx, pageIndex, pxPerMM, opts = {}) {
   // Заголовок и инструкция.
   ctx.fillStyle = '#222222';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `${6.2 * P}px ${FONT}`;
-  ctx.fillText(`Шаблон образцов почерка — страница ${pageIndex + 1} из ${total}`, SHEET.gridLeft * P, (TITLE_Y - 1.6) * P);
+  ctx.font = `${4.6 * P}px ${FONT}`;
+  ctx.fillText(`Шаблон образцов почерка — страница ${pageIndex + 1} из ${total}`, SHEET.gridLeft * P, TITLE_Y * P);
   ctx.fillStyle = '#555555';
-  ctx.font = `${3.6 * P}px ${FONT}`;
-  ctx.fillText('Пишите каждую букву так, как внутри слова: входной штрих слева, выходной справа.', SHEET.gridLeft * P, TITLE_Y * P);
-  ctx.fillText('Основание держите на серой линии, не выходите за края ячейки. Заполняйте все повторы символа.', SHEET.gridLeft * P, HINT_Y * P);
+  ctx.font = `${2.8 * P}px ${FONT}`;
+  ctx.fillText('Пишите как в слове: вход слева, выход справа, основание на серой линии.', SHEET.gridLeft * P, HINT_Y * P);
+  ctx.font = `${2.5 * P}px ${FONT}`;
+  ctx.fillText('Заполните повторы: 2–3 варианта каждого символа. Русский, английский, математика.', SHEET.gridLeft * P, HINT2_Y * P);
 
   // Ячейки.
   for (let i = 0; i < items.length && i < SHEET.cols * SHEET.rows; i++) {
@@ -94,8 +99,8 @@ export function paintTemplatePage(ctx, pageIndex, pxPerMM, opts = {}) {
 
     // Подпись символа (светло-серая — фильтруется при бинаризации).
     ctx.fillStyle = GRAY_LABEL;
-    ctx.font = `${4.4 * P}px ${FONT}`;
-    ctx.fillText(item.label, (x + 1.6) * P, (y + 4.6) * P);
+    ctx.font = `${3.0 * P}px ${FONT}`;
+    ctx.fillText(item.label, (x + 0.9) * P, (y + 3.0) * P);
 
     // Базовая линия.
     ctx.strokeStyle = GRAY_BASE;
@@ -109,10 +114,10 @@ export function paintTemplatePage(ctx, pageIndex, pxPerMM, opts = {}) {
     ctx.strokeStyle = GRAY_TICK;
     ctx.lineWidth = Math.max(1, 0.18 * P);
     ctx.beginPath();
-    ctx.moveTo((x + 0.8) * P, (baseY - 1.4) * P);
-    ctx.lineTo((x + 0.8) * P, (baseY + 1.4) * P);
-    ctx.moveTo((x + SHEET.cellW - 0.8) * P, (baseY - 1.4) * P);
-    ctx.lineTo((x + SHEET.cellW - 0.8) * P, (baseY + 1.4) * P);
+    ctx.moveTo((x + 0.9) * P, (baseY - 1.2) * P);
+    ctx.lineTo((x + 0.9) * P, (baseY + 1.2) * P);
+    ctx.moveTo((x + SHEET.cellW - 0.9) * P, (baseY - 1.2) * P);
+    ctx.lineTo((x + SHEET.cellW - 0.9) * P, (baseY + 1.2) * P);
     ctx.stroke();
   }
 

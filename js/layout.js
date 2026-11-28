@@ -167,6 +167,15 @@ export function tokenizeParagraph(par) {
  * @param {Array} specials  [{widthMM, mode:'gap'|'font', text}]
  * @returns {{pages:Array<{lines:Array}>, missing:Set<string>, stats:object}}
  */
+/** Шаг строк: не меньше реальной высоты глифов, иначе строчки налезают друг на друга. */
+export function lineStepMM(table, st) {
+  let maxH = 0;
+  for (const arr of Object.values(table)) {
+    for (const g of arr) if (g && g.h) maxH = Math.max(maxH, g.h);
+  }
+  return Math.max(st.lineMM || 0, maxH + 0.8, (st.sizeMM || 7) * 1.35);
+}
+
 export function layoutDocument(text, table, st, specials = []) {
   const rng = mulberry32((st.seed || 1) >>> 0);
   const pageW = st.pageW ?? 210;
@@ -176,6 +185,7 @@ export function layoutDocument(text, table, st, specials = []) {
   const ascent = st.sizeMM * 1.5;
   const descent = st.sizeMM * 0.5;
   const wordGap = st.wordMM ?? 2.5;
+  const lineStep = lineStepMM(table, st);
 
   const missing = new Set();
   const pages = [];
@@ -227,7 +237,7 @@ export function layoutDocument(text, table, st, specials = []) {
       ensurePage();
       line.baselineY = nextBaseline;
       page.lines.push(line);
-      nextBaseline += st.lineMM;
+      nextBaseline += lineStep;
       line = { items: [], width: 0, indent: 0, specialItems: [] };
       cursor = 0;
     };

@@ -2,7 +2,7 @@
 // Лицензия: MIT. pdf.js — Apache-2.0 (vendor/pdfjs).
 
 import { SENTINEL_START, SENTINEL_END } from './layout.js';
-import { LOWER, UPPER, DIGITS, PUNCT } from './charset.js';
+import { LOWER, UPPER, DIGITS, PUNCT, LATIN_LOWER, LATIN_UPPER, MATH } from './charset.js';
 
 /** Математические/специальные символы, которые мы не рисуем почерком. */
 const MATH_CHARS = '∑∏∫√∞≈≠≤≥±×÷→←↔⇒⇔∂∆∇∀∈∉⊂⊆∪∩αβγδεζηθικλμνξοπρστυφχψωΩ°·';
@@ -105,7 +105,7 @@ export function analyzeText(rawIn, st) {
 
 /** Проверка: остались ли в тексте неподдерживаемые символы. */
 export function findUnsupported(text) {
-  const allowed = new Set(Array.from(LOWER + UPPER + DIGITS + PUNCT));
+  const allowed = new Set(Array.from(LOWER + UPPER + DIGITS + PUNCT + LATIN_LOWER + LATIN_UPPER + MATH));
   const bad = new Set();
   for (const ch of Array.from(text)) {
     if (ch === SENTINEL_START || ch === SENTINEL_END) continue;

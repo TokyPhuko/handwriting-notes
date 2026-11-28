@@ -3,9 +3,11 @@
 
 import { base64ToBytes, bytesToBase64, uid } from './util.js';
 import { SHEET, PX_PER_MM, computeAnchors } from './scan.js';
-import { LOWER, UPPER, DIGITS, PUNCT, PAIRS2, XHEIGHT_CHARS } from './charset.js';
+import { LOWER, UPPER, DIGITS, PUNCT, LATIN_LOWER, LATIN_UPPER, MATH, PAIRS2, XHEIGHT_CHARS, CHARSET_SIZE } from './charset.js';
 
 /** Новый пустой профиль. */
+const ALL_SUPPORTED = LOWER + UPPER + DIGITS + PUNCT + LATIN_LOWER + LATIN_UPPER + MATH;
+
 export function newProfile(name = 'Мой почерк') {
   return {
     id: uid(),
@@ -85,7 +87,7 @@ export function profileStats(profile) {
   const totalSamples = chars.reduce((n, k) => n + profile.glyphs[k].length, 0)
     + pairs.reduce((n, k) => n + profile.glyphs[k].length, 0);
   const missing = new Set();
-  for (const ch of LOWER + UPPER + DIGITS + PUNCT) {
+  for (const ch of ALL_SUPPORTED) {
     if (!hasKey(profile, ch)) missing.add(ch);
   }
   const missingPairs = PAIRS2.filter((p) => !hasKey(profile, p));
@@ -95,7 +97,7 @@ export function profileStats(profile) {
     totalSamples,
     missing: Array.from(missing),
     missingPairs,
-    coverage: (chars.length / (LOWER.length + UPPER.length + DIGITS.length + PUNCT.length)),
+    coverage: (chars.length / CHARSET_SIZE),
   };
 }
 
