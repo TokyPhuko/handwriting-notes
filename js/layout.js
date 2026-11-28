@@ -9,27 +9,49 @@ import { clamp, lerp, mulberry32 } from './util.js';
 export const SENTINEL_START = '\u0001';
 export const SENTINEL_END = '\u0002';
 
-/** Метрики профиля → миллиметры с учётом целевого размера строчных. */
+function median(values) {
+  if (!values.length) return 0;
+  const s = values.slice().sort((a, b) => a - b);
+  return s[(s.length - 1) >> 1];
+}
+
+/**
+ * Метрики профиля → миллиметры с учётом целевого размера строчных.
+ *
+ * Высоту точек входа/выхода берём как медиану по вариантам символа: отдельный
+ * «кривой» образец не должен смещать всю строку при склейке. Горизонтальные x
+ * остаются индивидуальными — это реальная ширина конкретного начертания.
+ */
 export function buildGlyphTable(profile, sizeMM) {
   const k = sizeMM / (profile.xHeightMM || 7);
   const fallbackPpm = profile.cell?.pxPerMM || 10;
   const table = {};
   for (const [key, arr] of Object.entries(profile.glyphs)) {
     if (!Array.isArray(arr) || !arr.length) continue;
-    table[key] = arr
-      .filter((s) => s && typeof s.w === 'number')
+    const list = arr
+      .filter((s) => s && Number.isFinite(s.w) && Number.isFinite(s.h)
+        && s.entry && s.exit && Number.isFinite(s.entry.x) && Number.isFinite(s.entry.y)
+        && Number.isFinite(s.exit.x) && Number.isFinite(s.exit.y))
       .map((s) => {
         const ppm = s.ppm || fallbackPpm;
+        const base = (Number.isFinite(s.baseline) ? s.baseline : s.h) / ppm * k;
         return {
           sample: s,
           w: (s.w / ppm) * k,
           h: (s.h / ppm) * k,
-          base: (s.baseline / ppm) * k,
+          base,
           entry: { x: (s.entry.x / ppm) * k, y: (s.entry.y / ppm) * k },
           exit: { x: (s.exit.x / ppm) * k, y: (s.exit.y / ppm) * k },
         };
       });
-    if (!table[key].length) delete table[key];
+    if (!list.length) continue;
+    const entryOff = clamp(median(list.map((g) => g.entry.y - g.base)), -1.2, 1.2);
+    const exitOff = clamp(median(list.map((g) => g.exit.y - g.base)), -1.2, 1.2);
+    for (const g of list) {
+      g.entry.y = g.base + entryOff;
+      g.exit.y = g.base + exitOff;
+    }
+    table[key] = list;
   }
   return table;
 }
@@ -86,6 +108,9 @@ export function joinUnits(units, table, opts = {}) {
   let prevExit = null;
   let minX = 0;
   let maxX = 0;
+  // Вертикальная поправка стыка НЕ передаётся дальше: иначе ошибки складываются
+  // и буквы уезжают всё выше/ниже. Храним её как общее для слова смещение.
+  let anchorCorr = 0;
   const missingAdv = opts.missingAdvanceMM ?? 3;
 
   for (let i = 0; i < units.length; i++) {
@@ -93,10 +118,10 @@ export function joinUnits(units, table, opts = {}) {
     const variants = table[key];
     if (!variants || !variants.length) {
       // Нет образца — оставляем пустое место той же ширины.
-      const x = prevExit ? prevExit.x - (opts.overlapMM ?? 0.6) : 0;
-      const y = 0;
+      const x = prevExit ? prevExit.x - overlap : 0;
+      const y = anchorCorr;
       placements.push({ key, sample: null, x, y, w: missingAdv, h: 0, base: 0, rot: 0, scale: 1, alpha: 1, missing: true });
-      prevExit = { x: x + missingAdv, y: prevExit ? prevExit.y : 0 };
+      prevExit = { x: x + missingAdv, off: prevExit ? prevExit.off : 0 };
       if (i === 0) { minX = x; maxX = x + missingAdv; } else { minX = Math.min(minX, x); maxX = Math.max(maxX, x + missingAdv); }
       continue;
     }
@@ -107,19 +132,19 @@ export function joinUnits(units, table, opts = {}) {
     }
     lastVariant[key] = idx;
     const g = variants[idx];
+    const entryOff = g.entry.y - g.base;
+    const exitOff = g.exit.y - g.base;
 
     let x;
     let y;
     if (prevExit === null) {
       x = 0;
-      y = -g.base;
+      y = -g.base + anchorCorr;
     } else {
-      const baseY = -g.base;
-      const rawAnchor = prevExit.y - g.entry.y;
-      const delta = clamp(rawAnchor - baseY, -clampMM, clampMM);
-      const target = baseY + delta;
-      y = lerp(baseY, target, strength);
+      const wanted = clamp(prevExit.off - entryOff, -clampMM, clampMM);
+      anchorCorr = lerp(anchorCorr, wanted, strength);
       x = prevExit.x - g.entry.x - overlap;
+      y = -g.base + anchorCorr;
     }
     if (jitter > 0) y += (rng() * 2 - 1) * jitter;
 
@@ -135,7 +160,9 @@ export function joinUnits(units, table, opts = {}) {
       scale: 1,
       alpha: 1,
     });
-    prevExit = { x: x + g.exit.x, y: y + g.exit.y };
+    // Следующая буква ориентируется на «идеальный» выход у базовой линии,
+    // а не на уже смещённую визуально позицию предыдущей.
+    prevExit = { x: x + g.exit.x, off: exitOff };
     if (i === 0) { minX = x; maxX = x + g.w; } else { minX = Math.min(minX, x); maxX = Math.max(maxX, x + g.w); }
   }
   return { placements, minX, maxX, width: maxX - minX };
@@ -284,6 +311,8 @@ export function layoutDocument(text, table, st, specials = []) {
       const needGap = cursor > 0 ? wordGap : 0;
       if (cursor + needGap + wordW > contentW - line.indent && !isFirst) flush();
 
+      // Разброс базовой — на всё слово сразу, иначе буквы в слове «скачут».
+      const wordJitter = st.jitterBaselineMM ? (rng() * 2 - 1) * st.jitterBaselineMM : 0;
       const startX = cursor + needGap - joined.minX;
       for (const p of joined.placements) {
         p.x += startX;
@@ -291,7 +320,7 @@ export function layoutDocument(text, table, st, specials = []) {
         if (st.tiltDeg) p.rot = ((rng() * 2 - 1) * st.tiltDeg * Math.PI) / 180;
         if (st.sizeJitter) p.scale = 1 + (rng() * 2 - 1) * st.sizeJitter;
         if (st.alphaJitter) p.alpha = 1 - rng() * st.alphaJitter;
-        if (st.jitterBaselineMM) p.y += (rng() * 2 - 1) * st.jitterBaselineMM;
+        if (wordJitter) p.y += wordJitter;
         line.items.push(p);
       }
       cursor = startX + joined.maxX;

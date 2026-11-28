@@ -86,3 +86,46 @@ test('пары из шаблона набираются целиком и скл
   const joined = joinUnits(segmentWord('ст', raw), raw, { overlapMM: 0.7, rng: () => 0.5 });
   assert.equal(joined.placements[1].x.toFixed(3), (4.5 - 0.8 - 0.7).toFixed(3));
 });
+
+function noisyGlyph(entryOff, exitOff, w = 6) {
+  return {
+    mask: new Uint8Array(0), w, h: 9,
+    entry: { x: 0.7, y: 7 + entryOff },
+    exit: { x: w - 0.7, y: 7 + exitOff },
+    base: 7, baseline: 7, ppm: 1,
+  };
+}
+
+test('шум в вариантах символа не раскачивает базовую линию', () => {
+  const profile = {
+    xHeightMM: 7,
+    cell: { pxPerMM: 1 },
+    glyphs: {
+      а: [noisyGlyph(-1.1, 0.9), noisyGlyph(0.8, -0.7), noisyGlyph(0.1, 0.2)],
+      н: [noisyGlyph(-0.9, 1.0), noisyGlyph(0.7, -0.8), noisyGlyph(0.2, 0.1)],
+    },
+  };
+  const table = buildGlyphTable(profile, 7);
+  for (const k of ['а', 'н']) {
+    const offs = table[k].map((g) => g.entry.y - g.base);
+    assert.ok(Math.max(...offs) - Math.min(...offs) < 1e-9, `${k}: якоря вариантов не нормализованы`);
+  }
+  const units = Array.from({ length: 24 }, (_, i) => ({ key: i % 2 ? 'н' : 'а' }));
+  const { placements } = joinUnits(units, table, {
+    overlapMM: 0.4, anchorStrength: 0.5, anchorClampMM: 0.6, rng: () => 0.5,
+  });
+  const dev = placements.map((p) => p.y + p.base);
+  assert.ok(Math.max(...dev.map(Math.abs)) < 0.5, `базовая уходит от линии: ${dev.join(', ')}`);
+});
+
+test('поправка стыка не накапливается от буквы к букве', () => {
+  const table = { а: [noisyGlyph(0, 0.5)], н: [noisyGlyph(0, 0.5)] };
+  const units = Array.from({ length: 24 }, () => ({ key: 'а' }));
+  const { placements } = joinUnits(units, table, {
+    overlapMM: 0.4, anchorStrength: 0.5, anchorClampMM: 0.6, rng: () => 0.5,
+  });
+  const dev = placements.map((p) => p.y + p.base);
+  const span = Math.max(...dev) - Math.min(...dev);
+  assert.ok(span < 0.55, `поправка накапливается: разброс ${span.toFixed(3)} мм`);
+  assert.ok(Math.abs(dev.at(-1)) < 0.55, `последняя буква ушла на ${dev.at(-1).toFixed(3)} мм`);
+});

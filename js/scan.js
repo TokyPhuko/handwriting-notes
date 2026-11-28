@@ -428,27 +428,38 @@ export function extractCell(bin, imgW, rect, pad = 2) {
   };
 }
 
+function medianOf(values) {
+  if (!values.length) return null;
+  const s = values.slice().sort((a, b) => a - b);
+  return s[(s.length - 1) >> 1];
+}
+
 /**
  * Точки входа/выхода штриха и позиция базовой линии (в координатах маски).
- * entry/exit — центр «столбца» чернил на самом левом/правом краю.
+ *
+ * Ищем не просто крайний столбец чернил, а ближайший к краю столбец, у которого
+ * середина лежит у базовой линии. Так точка, случайно попавшая на крючок/точку
+ * выше линии, не становится якорем и не «дёргает» следующую букву.
  */
 export function computeAnchors(mask, w, h, base) {
-  let leftX = -1, rightX = -1;
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) if (mask[y * w + x]) { leftX = x; break; }
-    if (leftX >= 0) break;
-  }
-  for (let x = w - 1; x >= 0; x--) {
-    for (let y = 0; y < h; y++) if (mask[y * w + x]) { rightX = x; break; }
-    if (rightX >= 0) break;
-  }
-  const columnCenter = (x) => {
-    let sum = 0, n = 0;
-    for (let y = 0; y < h; y++) if (mask[y * w + x]) { sum += y; n++; }
-    return n ? sum / n : (base ?? h / 2);
+  const band = Math.max(2, Math.round(h * 0.12)); // зона у линии, px
+  const scanSide = (fromLeft) => {
+    const maxStep = Math.max(1, Math.round(w * 0.3));
+    let fallback = null;
+    for (let step = 0; step < maxStep; step++) {
+      const x = fromLeft ? step : w - 1 - step;
+      const ys = [];
+      for (let y = 0; y < h; y++) if (mask[y * w + x]) ys.push(y);
+      if (!ys.length) continue;
+      const y = medianOf(ys);
+      if (!fallback) fallback = { x, y };
+      if (base == null || Math.abs(y - base) <= band) return { x, y };
+    }
+    return fallback || { x: fromLeft ? 0 : w - 1, y: base ?? h / 2 };
   };
-  const entry = { x: leftX, y: columnCenter(leftX) };
-  const exit = { x: rightX, y: columnCenter(rightX) };
-  const baseline = base ?? h;
-  return { entry, exit, baseline };
+  return {
+    entry: scanSide(true),
+    exit: scanSide(false),
+    baseline: base ?? h,
+  };
 }

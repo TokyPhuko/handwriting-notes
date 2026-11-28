@@ -202,15 +202,16 @@
             <input type="range" data-setting="wordMM" min="0.5" max="8" step="0.1"><output data-out="wordMM"></output></label>
           <label class="ctl"><span>Наложение букв, мм</span>
             <input type="range" data-setting="overlapMM" min="-1" max="3" step="0.1"><output data-out="overlapMM"></output></label>
-          <label class="ctl"><span>Сила якорей</span>
+          <label class="ctl"><span>Сглаживание стыков</span>
             <input type="range" data-setting="anchorStrength" min="0" max="1" step="0.05"><output data-out="anchorStrength"></output></label>
-          <label class="ctl"><span>Предел ухода от линии, мм</span>
-            <input type="range" data-setting="anchorClampMM" min="0.5" max="6" step="0.1"><output data-out="anchorClampMM"></output></label>
+          <label class="ctl"><span>Макс. сдвиг стыка, мм</span>
+            <input type="range" data-setting="anchorClampMM" min="0.2" max="3" step="0.1"><output data-out="anchorClampMM"></output></label>
           <label class="ctl"><span>Толщина (утолщение/истончение), мм</span>
             <input type="range" data-setting="thicknessMM" min="-0.4" max="0.4" step="0.05"><output data-out="thicknessMM"></output></label>
           <label class="ctl"><span>Красная строка, мм</span>
             <input type="range" data-setting="indentMM" min="0" max="30" step="1"><output data-out="indentMM"></output></label>
         </div>
+        <p class="hint">Если буквы скачут: «Макс. сдвиг стыка» 0.3–0.6 мм, «Сглаживание стыков» 0.4–0.6, разброс по словам — 0. Для «живого» почерка поднимите разброс до 0.1–0.3 мм.</p>
       </div>
 
       <div class="box">
@@ -227,7 +228,7 @@
       <div class="box">
         <b>Случайные искажения</b>
         <div class="grid2">
-          <label class="ctl"><span>Сдвиг базовой, мм</span>
+          <label class="ctl"><span>Разброс по словам, мм</span>
             <input type="range" data-setting="jitterBaselineMM" min="0" max="1.5" step="0.05"><output data-out="jitterBaselineMM"></output></label>
           <label class="ctl"><span>Наклон, °</span>
             <input type="range" data-setting="tiltDeg" min="0" max="4" step="0.25"><output data-out="tiltDeg"></output></label>
