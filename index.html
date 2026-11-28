@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="color-scheme" content="light">
+  <title>Рукописные конспекты — ваш почерк из шаблона</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/jspdf/jspdf.umd.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">✒</span>
+    <div>
+      <h1>Рукописные конспекты</h1>
+      <p class="sub">Почерк → шаблон → распознавание → PDF. Всё локально, без сети.</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="profile">Профиль</button>
+    <button class="tab" data-tab="text">Текст</button>
+    <button class="tab" data-tab="settings">Настройки</button>
+    <button class="tab" data-tab="export">Экспорт</button>
+  </nav>
+  <div class="statusbar" id="statusbar">Профиль не создан</div>
+</header>
+
+<div class="app">
+  <aside class="controls">
+
+    <!-- ================= ПРОФИЛЬ ================= -->
+    <section class="panel active" id="panel-profile">
+      <details open>
+        <summary>A. Шаблон: распечатать → заполнить → загрузить фото</summary>
+        <div class="box">
+          <p class="hint">
+            Скачайте и распечатайте шаблон (A4, без полей по умолчанию). Пишите каждую букву
+            <b>как внутри слова</b>: входной штрих слева, выходной справа, основание — на серой линии.
+            Затем сфотографируйте лист целиком (4 чёрных маркера должны быть видны) и загрузите снимок.
+            Можно несколько листов — по одному фото на страницу шаблона.
+          </p>
+          <div class="row">
+            <button class="btn primary" id="btn-template-pdf">Скачать шаблон PDF</button>
+            <button class="btn" id="btn-template-print">Печать…</button>
+          </div>
+          <div class="row">
+            <label class="file-label">
+              <input type="file" id="scan-files" accept="image/*" multiple>
+              <span>Фото листа (можно несколько)</span>
+            </label>
+          </div>
+          <div class="row">
+            <label class="inline"><input type="checkbox" id="scan-show-binary"> показать бинарный результат</label>
+          </div>
+          <div id="scan-status" class="status"></div>
+        </div>
+      </details>
+
+      <details id="review-details">
+        <summary>Проверка ячеек <span id="review-badge" class="badge"></span></summary>
+        <div class="box">
+          <p class="hint">Нажмите на символ, чтобы перекадрировать ячейку вручную. Пустые ячейки помечены красным.</p>
+          <div class="row">
+            <label>Страница шаблона
+              <select id="review-page"></select>
+            </label>
+            <button class="btn" id="btn-apply-empty">Пропустить пустые</button>
+          </div>
+          <div class="sample-grid" id="sample-grid"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>B. Ручная разметка фото</summary>
+        <div class="box">
+          <p class="hint">
+            Загрузите фото своего рукописного текста, обведите рамкой букву (или пару букв),
+            укажите символ и положение базовой линии. Годится, если заполнять шаблон не хочется.
+          </p>
+          <div class="row">
+            <label class="file-label">
+              <input type="file" id="manual-file" accept="image/*">
+              <span>Фото текста</span>
+            </label>
+          </div>
+          <canvas id="manual-canvas" class="edit-canvas hidden"></canvas>
+          <div class="row hidden" id="manual-controls">
+            <label>Символ <input type="text" id="manual-char" maxlength="2" class="narrow"></label>
+            <label>Базовая линия, % <input type="range" id="manual-base" min="40" max="95" value="78"></label>
+            <label>Порог чернил <input type="range" id="manual-threshold" min="120" max="225" value="180"></label>
+            <button class="btn primary" id="manual-add">Добавить образец</button>
+            <button class="btn" id="manual-clear">Новая рамка</button>
+          </div>
+          <div id="manual-status" class="status"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>C. Рисование букв в браузере</summary>
+        <div class="box">
+          <p class="hint">Мышью, пером или пальцем. Пишите над серой линией, с входным и выходным штрихом.</p>
+          <div class="row">
+            <label>Символ <input type="text" id="draw-char" maxlength="2" value="а" class="narrow"></label>
+            <label>Толщина пера <input type="range" id="draw-width" min="2" max="14" value="6"></label>
+            <button class="btn" id="draw-clear">Очистить</button>
+            <button class="btn primary" id="draw-save">Сохранить образец</button>
+          </div>
+          <canvas id="draw-canvas" class="draw-canvas"></canvas>
+          <div id="draw-status" class="status"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary>D. Готовый шрифт .ttf / .otf</summary>
+        <div class="box">
+          <p class="hint">
+            Шрифт подключается через FontFace, каждый символ растеризуется и снабжается метриками
+            входа/выхода — дальше работает та же склейка по якорям.
+          </p>
+          <div class="row">
+            <label class="file-label">
+              <input type="file" id="font-file" accept=".ttf,.otf,.woff,.woff2">
+              <span>Файл шрифта</span>
+            </label>
+            <label class="inline"><input type="checkbox" id="font-join" checked> склеивать по якорям</label>
+          </div>
+          <div id="font-status" class="status"></div>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Профиль почерка</summary>
+        <div class="box">
+          <div class="row">
+            <label class="grow">Имя профиля <input type="text" id="profile-name" value="Мой почерк"></label>
+          </div>
+          <div class="row">
+            <button class="btn primary" id="btn-profile-save">Сохранить в браузере</button>
+            <button class="btn" id="btn-profile-json">Экспорт JSON</button>
+            <button class="btn" id="btn-profile-zip">Экспорт ZIP</button>
+          </div>
+          <div class="row">
+            <label class="file-label">
+              <input type="file" id="profile-load" accept=".json,.zip,application/json,application/zip">
+              <span>Загрузить профиль</span>
+            </label>
+          </div>
+          <div class="profile-info" id="profile-info">Профиль ещё не собран.</div>
+          <div class="row">
+            <select id="db-profiles" class="grow"></select>
+            <button class="btn" id="btn-db-load">Открыть</button>
+            <button class="btn danger" id="btn-db-delete">Удалить</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ================= ТЕКСТ ================= -->
+    <section class="panel" id="panel-text">
+      <div class="box">
+        <label for="note-text">Текст конспекта (вставьте или напишите)</label>
+        <textarea id="note-text" rows="14" placeholder="Съешь ещё этих мягких французских булок, да выпей чаю…"></textarea>
+        <div class="row">
+          <label class="file-label">
+            <input type="file" id="text-file" accept=".txt,.md,.markdown,text/plain,text/markdown">
+            <span>Файл .txt / .md</span>
+          </label>
+          <label class="file-label">
+            <input type="file" id="pdf-file" accept="application/pdf,.pdf">
+            <span>PDF — извлечь текст</span>
+          </label>
+        </div>
+        <div id="text-status" class="status"></div>
+      </div>
+
+      <div class="box">
+        <b>Формулы и картинки</b>
+        <p class="hint">
+          Мы не умеем рисовать формулы и рисунки почерком. Найденные вставки подсвечиваются —
+          выберите, что с ними делать.
+        </p>
+        <label class="block"><input type="radio" name="formula-mode" value="font" checked> вывести запасным шрифтом</label>
+        <label class="block"><input type="radio" name="formula-mode" value="gap"> оставить пустое место</label>
+        <div class="special-list" id="special-list"></div>
+      </div>
+    </section>
+
+    <!-- ================= НАСТРОЙКИ ================= -->
+    <section class="panel" id="panel-settings">
+      <div class="box">
+        <b>Шрифт почерка</b>
+        <div class="grid2">
+          <label class="ctl"><span>Высота строчных, мм</span>
+            <input type="range" data-setting="sizeMM" min="3" max="13" step="0.5"><output data-out="sizeMM"></output></label>
+          <label class="ctl"><span>Межстрочный, мм</span>
+            <input type="range" data-setting="lineMM" min="5" max="22" step="0.5"><output data-out="lineMM"></output></label>
+          <label class="ctl"><span>Межсловный, мм</span>
+            <input type="range" data-setting="wordMM" min="0.5" max="8" step="0.1"><output data-out="wordMM"></output></label>
+          <label class="ctl"><span>Наложение букв, мм</span>
+            <input type="range" data-setting="overlapMM" min="-2" max="4" step="0.1"><output data-out="overlapMM"></output></label>
+          <label class="ctl"><span>Сила якорей</span>
+            <input type="range" data-setting="anchorStrength" min="0" max="1" step="0.05"><output data-out="anchorStrength"></output></label>
+          <label class="ctl"><span>Предел ухода от линии, мм</span>
+            <input type="range" data-setting="anchorClampMM" min="0.5" max="6" step="0.1"><output data-out="anchorClampMM"></output></label>
+          <label class="ctl"><span>Толщина (утолщение/истончение), мм</span>
+            <input type="range" data-setting="thicknessMM" min="-0.4" max="0.4" step="0.05"><output data-out="thicknessMM"></output></label>
+          <label class="ctl"><span>Красная строка, мм</span>
+            <input type="range" data-setting="indentMM" min="0" max="30" step="1"><output data-out="indentMM"></output></label>
+        </div>
+      </div>
+
+      <div class="box">
+        <b>Цвет чернил</b>
+        <div class="row ink-row">
+          <button class="swatch" data-ink="#16357a" style="--c:#16357a" title="Синий"></button>
+          <button class="swatch" data-ink="#141414" style="--c:#141414" title="Чёрный"></button>
+          <button class="swatch" data-ink="#4d4d4d" style="--c:#4d4d4d" title="Серый"></button>
+          <button class="swatch" data-ink="#0f6b46" style="--c:#0f6b46" title="Зелёный"></button>
+          <label class="inline">свой <input type="color" data-setting="ink" value="#16357a"></label>
+        </div>
+      </div>
+
+      <div class="box">
+        <b>Случайные искажения</b>
+        <div class="grid2">
+          <label class="ctl"><span>Сдвиг базовой, мм</span>
+            <input type="range" data-setting="jitterBaselineMM" min="0" max="1.5" step="0.05"><output data-out="jitterBaselineMM"></output></label>
+          <label class="ctl"><span>Наклон, °</span>
+            <input type="range" data-setting="tiltDeg" min="0" max="4" step="0.25"><output data-out="tiltDeg"></output></label>
+          <label class="ctl"><span>Размер, ±</span>
+            <input type="range" data-setting="sizeJitter" min="0" max="0.12" step="0.01"><output data-out="sizeJitter"></output></label>
+          <label class="ctl"><span>Прозрачность, макс.</span>
+            <input type="range" data-setting="alphaJitter" min="0" max="0.3" step="0.01"><output data-out="alphaJitter"></output></label>
+        </div>
+        <div class="row">
+          <label class="inline">Зерно <input type="number" data-setting="seed" min="1" max="999999" class="narrow"></label>
+          <button class="btn" id="btn-reseed">Случайное</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <b>Лист</b>
+        <div class="grid2">
+          <label class="ctl"><span>Поля сверху, мм</span>
+            <input type="range" data-setting="marginTop" min="5" max="45" step="1"><output data-out="marginTop"></output></label>
+          <label class="ctl"><span>Поля слева, мм</span>
+            <input type="range" data-setting="marginLeft" min="5" max="50" step="1"><output data-out="marginLeft"></output></label>
+          <label class="ctl"><span>Поля справа, мм</span>
+            <input type="range" data-setting="marginRight" min="5" max="50" step="1"><output data-out="marginRight"></output></label>
+          <label class="ctl"><span>Поля снизу, мм</span>
+            <input type="range" data-setting="marginBottom" min="5" max="45" step="1"><output data-out="marginBottom"></output></label>
+          <label class="ctl"><span>Пустая строка между абзацами, мм</span>
+            <input type="range" data-setting="paragraphMM" min="0" max="20" step="1"><output data-out="paragraphMM"></output></label>
+        </div>
+        <div class="row">
+          <label>Фон
+            <select data-setting="background">
+              <option value="plain">чистый белый</option>
+              <option value="ruled">линейка</option>
+              <option value="grid">клетка 5 мм</option>
+            </select>
+          </label>
+          <label class="inline"><input type="checkbox" data-setting="redMargin"> красная линия полей</label>
+          <label class="ctl half"><span>от края, мм</span>
+            <input type="range" data-setting="redMarginMM" min="5" max="40" step="1"><output data-out="redMarginMM"></output></label>
+        </div>
+      </div>
+
+      <div class="box">
+        <b>Предпросмотр</b>
+        <div class="row">
+          <label>Разрешение
+            <select id="preview-dpi">
+              <option value="3">быстро (3 px/мм)</option>
+              <option value="4" selected>нормально (4 px/мм)</option>
+              <option value="6">детально (6 px/мм)</option>
+            </select>
+          </label>
+          <label class="inline"><input type="checkbox" id="preview-placeholders" checked> показывать пустые места</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ЭКСПОРТ ================= -->
+    <section class="panel" id="panel-export">
+      <div class="box">
+        <b>Готовый документ</b>
+        <div class="profile-info" id="export-info"></div>
+        <div class="row">
+          <button class="btn primary big" id="btn-export-pdf">Скачать PDF (300 dpi)</button>
+        </div>
+        <div class="row">
+          <button class="btn big" id="btn-export-png">Скачать PNG страниц</button>
+        </div>
+        <div class="progress hidden" id="export-progress"><div class="bar"></div><span class="txt"></span></div>
+      </div>
+
+      <div class="box">
+        <b>Шрифт TTF (без лигатур, опционально)</b>
+        <p class="hint">
+          Каждый образец превращается в контур (marching squares) и собирается в TTF через opentype.js.
+          Лишние повторы вариантов не попадают в шрифт; кернинга и лигатур в нём нет.
+        </p>
+        <div class="row">
+          <button class="btn" id="btn-export-ttf">Скачать .ttf</button>
+          <span id="ttf-status" class="status"></span>
+        </div>
+      </div>
+
+      <div class="box">
+        <b>Проверка</b>
+        <div class="row">
+          <button class="btn" id="btn-test-phrase">Показать тестовую фразу</button>
+        </div>
+        <div class="profile-info" id="test-info"></div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ================= ПРЕДПРОСМОТР ================= -->
+  <section class="preview">
+    <div class="preview-head">
+      <span id="preview-caption">Предпросмотр</span>
+      <span id="preview-pages" class="badge"></span>
+    </div>
+    <div class="pages" id="pages"></div>
+  </section>
+</div>
+
+<!-- Модальное окно перекадровки -->
+<div class="modal hidden" id="crop-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span id="crop-title">Перекадрировать ячейку</span>
+      <button class="btn ghost" id="crop-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <canvas id="crop-canvas" class="crop-canvas"></canvas>
+      <div class="crop-side">
+        <div class="crop-preview">
+          <div class="crop-label">Результат</div>
+          <canvas id="crop-result"></canvas>
+        </div>
+        <label class="ctl"><span>Базовая линия, % высоты рамки</span>
+          <input type="range" id="crop-base" min="40" max="98" value="75"></label>
+        <p class="hint">Потяните рамку мышью. Enter — сохранить, Esc — отмена.</p>
+        <div class="row">
+          <button class="btn primary" id="crop-save">Сохранить</button>
+          <button class="btn" id="crop-empty">Пустая ячейка</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное окно ручной отметки углов (фолбэк распознавания маркеров) -->
+<div class="modal hidden" id="corner-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>Отметьте углы листа вручную</span>
+      <button class="btn ghost" id="corner-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <canvas id="corner-canvas" class="crop-canvas"></canvas>
+      <div class="crop-side">
+        <p class="hint">
+          Кликайте по порядку: левый верхний → правый верхний → правый нижний → левый нижний
+          угол листа (лучше по внешним углам чёрных маркеров).
+        </p>
+        <div id="corner-marks" class="status"></div>
+        <div class="row">
+          <button class="btn primary" id="corner-ok">Применить</button>
+          <button class="btn" id="corner-cancel">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

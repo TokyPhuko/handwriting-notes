@@ -1,0 +1,17 @@
+{
+  "name": "handwriting-notes",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Клиентский генератор рукописных конспектов: шаблон → распознавание ячеек → укладка по якорям → PDF. Работает полностью в браузере.",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "test": "node --test tests/node/",
+    "test:e2e": "playwright test",
+    "test:all": "npm run test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

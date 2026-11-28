@@ -1,0 +1,80 @@
+// Тесты укладки/переноса строк. Запуск: npm test (node --test tests/node/).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildGlyphTable, layoutDocument, joinUnits, segmentWord } from '../../js/layout.js';
+import { LOWER, UPPER, DIGITS, PUNCT } from '../../js/charset.js';
+
+function makeProfile() {
+  const glyphs = {};
+  for (const ch of Array.from(LOWER + UPPER + DIGITS + PUNCT + ' ')) {
+    glyphs[ch] = [{
+      mask: new Uint8Array(0), w: ch === ' ' ? 2 : 5, h: 7,
+      entry: { x: 0.8, y: 6.5 }, exit: { x: ch === ' ' ? 1.8 : 4.5, y: 6.5 },
+      baseline: 7, ppm: 10,
+    }];
+  }
+  // Пары из шаблона — отдельные глифы, набираются целиком.
+  glyphs['ст'] = [{
+    mask: new Uint8Array(0), w: 9, h: 7,
+    entry: { x: 0.8, y: 6.5 }, exit: { x: 9, y: 6.5 }, baseline: 7, ppm: 10,
+  }];
+  return { glyphs, xHeightMM: 7, cell: { pxPerMM: 10 } };
+}
+
+const settings = {
+  sizeMM: 7, lineMM: 9, wordMM: 2.5, overlapMM: 0.7,
+  anchorStrength: 0.6, anchorClampMM: 2, jitterBaselineMM: 0.2,
+  tiltDeg: 0.5, sizeJitter: 0.02, alphaJitter: 0.05, seed: 42,
+  marginLeft: 20, marginRight: 20, marginTop: 18, marginBottom: 18,
+  indentMM: 10, paragraphMM: 0,
+};
+
+test('длинный текст переносится по словам, без дефисов и выхода за поля', () => {
+  const table = buildGlyphTable(makeProfile(), settings.sizeMM);
+  const words = Array.from({ length: 90 }, () => 'мягких французских булок');
+  const text = words.join(' ');
+  const res = layoutDocument(text, table, settings);
+  const lines = res.pages.flatMap((p) => p.lines);
+  assert.ok(lines.length > 5, `получилось строк: ${lines.length}`);
+  assert.equal(res.stats.words, 270);
+  const contentW = 210 - settings.marginLeft - settings.marginRight;
+  for (const line of lines) {
+    assert.ok(line.width <= contentW + 0.01, `строка вышла за поле: ${line.width} > ${contentW}`);
+  }
+  // Дефис для переноса не добавляется: все знаки '—'/' - ' приходят только из текста.
+  assert.equal(res.stats.glyphs, Array.from(text.replace(/ /g, '')).length);
+  assert.equal(res.missing.size, 0);
+});
+
+test('одинаковое зерно даёт одинаковую укладку (превью == экспорт)', () => {
+  const table = buildGlyphTable(makeProfile(), settings.sizeMM);
+  const text = 'Съешь ещё этих мягких французских булок, да выпей чаю';
+  const a = layoutDocument(text, table, settings);
+  const b = layoutDocument(text, table, settings);
+  assert.deepEqual(
+    a.pages[0].lines.map((l) => l.items.map((p) => [p.key, p.x, p.y, p.rot, p.scale, p.alpha])),
+    b.pages[0].lines.map((l) => l.items.map((p) => [p.key, p.x, p.y, p.rot, p.scale, p.alpha])),
+  );
+});
+
+test('абзацы и красная строка', () => {
+  const table = buildGlyphTable(makeProfile(), settings.sizeMM);
+  const res = layoutDocument('Первый абзац.\n\nВторой абзац.', table, settings);
+  const lines = res.pages[0].lines;
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].indent > 0);
+  assert.ok(lines[1].indent > 0);
+});
+
+test('пары из шаблона набираются целиком и склеиваются по якорям', () => {
+  const table = buildGlyphTable(makeProfile(), settings.sizeMM);
+  const units = segmentWord('ст', table);
+  assert.deepEqual(units.map((u) => u.key), ['ст']);
+  // Одиночные буквы склеиваются: x следующей = выход предыдущей - вход - наложение.
+  const raw = {
+    с: [{ w: 5, h: 7, base: 7, entry: { x: 0.8, y: 6.5 }, exit: { x: 4.5, y: 6.5 } }],
+    т: [{ w: 5, h: 7, base: 7, entry: { x: 0.8, y: 6.5 }, exit: { x: 4.5, y: 6.5 } }],
+  };
+  const joined = joinUnits(segmentWord('ст', raw), raw, { overlapMM: 0.7, rng: () => 0.5 });
+  assert.equal(joined.placements[1].x.toFixed(3), (4.5 - 0.8 - 0.7).toFixed(3));
+});
