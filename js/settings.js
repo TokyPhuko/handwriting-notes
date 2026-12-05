@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS = {
   overlapMM: 0.4,
   anchorStrength: 0.5,
   anchorClampMM: 0.6,
+  rejectJoinMM: 0.8,
+  skipJoinGapMM: 0.5,
   thicknessMM: 0,
   ink: '#16357a',
   // Случайность
@@ -40,6 +42,7 @@ export function createSettings(overrides = {}) {
 
 const NUMERIC = new Set([
   'sizeMM', 'lineMM', 'wordMM', 'overlapMM', 'anchorStrength', 'anchorClampMM',
+  'rejectJoinMM', 'skipJoinGapMM',
   'thicknessMM', 'jitterBaselineMM', 'tiltDeg', 'sizeJitter', 'alphaJitter', 'seed',
   'marginTop', 'marginLeft', 'marginRight', 'marginBottom', 'indentMM', 'paragraphMM',
   'gridMM', 'redMarginMM',
@@ -52,6 +55,8 @@ const FMT = {
   overlapMM: (v) => `${v} мм`,
   anchorStrength: (v) => `${Math.round(v * 100)} %`,
   anchorClampMM: (v) => `${v} мм`,
+  rejectJoinMM: (v) => `${v} мм`,
+  skipJoinGapMM: (v) => `${v} мм`,
   thicknessMM: (v) => `${v > 0 ? '+' : ''}${v} мм`,
   jitterBaselineMM: (v) => `${v} мм`,
   tiltDeg: (v) => `${v}°`,

@@ -24,7 +24,8 @@ function makeProfile() {
 
 const settings = {
   sizeMM: 7, lineMM: 9, wordMM: 2.5, overlapMM: 0.7,
-  anchorStrength: 0.6, anchorClampMM: 2, jitterBaselineMM: 0.2,
+  anchorStrength: 0.6, anchorClampMM: 2, rejectJoinMM: 0.8, skipJoinGapMM: 0.5,
+  jitterBaselineMM: 0.2,
   tiltDeg: 0.5, sizeJitter: 0.02, alphaJitter: 0.05, seed: 42,
   marginLeft: 20, marginRight: 20, marginTop: 18, marginBottom: 18,
   indentMM: 10, paragraphMM: 0,
@@ -87,11 +88,11 @@ test('пары из шаблона набираются целиком и скл
   assert.equal(joined.placements[1].x.toFixed(3), (4.5 - 0.8 - 0.7).toFixed(3));
 });
 
-function noisyGlyph(entryOff, exitOff, w = 6) {
+function noisyGlyph(entryOff, exitOff, w = 6, ok = true) {
   return {
     mask: new Uint8Array(0), w, h: 9,
-    entry: { x: 0.7, y: 7 + entryOff },
-    exit: { x: w - 0.7, y: 7 + exitOff },
+    entry: { x: 0.7, y: 7 + entryOff, ok },
+    exit: { x: w - 0.7, y: 7 + exitOff, ok },
     base: 7, baseline: 7, ppm: 1,
   };
 }
@@ -128,4 +129,32 @@ test('поправка стыка не накапливается от букв�
   const span = Math.max(...dev) - Math.min(...dev);
   assert.ok(span < 0.55, `поправка накапливается: разброс ${span.toFixed(3)} мм`);
   assert.ok(Math.abs(dev.at(-1)) < 0.55, `последняя буква ушла на ${dev.at(-1).toFixed(3)} мм`);
+});
+
+test('кривой или ненадёжный стык пропускается: просвет вместо наложения', () => {
+  const opts = {
+    overlapMM: 0.4, anchorStrength: 0.5, anchorClampMM: 0.6,
+    rejectJoinMM: 0.8, skipJoinGapMM: 0.5, rng: () => 0.5,
+  };
+  // Выход первой буквы на 1.4 мм выше входа второй — стык кривой.
+  const bad = joinUnits(segmentWord('ан', {
+    а: [noisyGlyph(0, 1.4)], н: [noisyGlyph(0, 0)],
+  }), { а: [noisyGlyph(0, 1.4)], н: [noisyGlyph(0, 0)] }, opts);
+  assert.equal(bad.placements[1].skippedJoin, true);
+  // Вместо наложения 0.4 мм — просвет 0.5 мм.
+  assert.ok(Math.abs(bad.placements[1].x - 5.1) < 1e-6, `x=${bad.placements[1].x}`);
+  assert.ok(Math.abs(bad.placements[1].y + bad.placements[1].base) < 0.3);
+
+  // Ненадёжный якорь тоже отключает склейку.
+  const weak = joinUnits(segmentWord('ан', {
+    а: [noisyGlyph(0, 0, 6, false)], н: [noisyGlyph(0, 0)],
+  }), { а: [noisyGlyph(0, 0, 6, false)], н: [noisyGlyph(0, 0)] }, opts);
+  assert.equal(weak.placements[1].skippedJoin, true);
+});
+
+test('шаблон заканчивается чистым белым листом', () => {
+  const pages = buildTemplatePlan();
+  assert.ok(pages.length >= 4);
+  assert.equal(pages.at(-1).length, 0);
+  assert.ok(pages.slice(0, -1).every((p) => p.length > 0));
 });

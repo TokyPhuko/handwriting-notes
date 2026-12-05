@@ -10,7 +10,7 @@ import {
 import { buildTemplatePlan, templatePageCount, exportTemplatePDF, templatePageItems } from './template.js';
 import {
   newProfile, addSample, makeSample, profileStats, estimateXHeightMM,
-  profileFromJSON, contactSheet, profilePpm,
+  profileFromJSON, profilePpm, sampleMask, contactSheet,
 } from './profile.js';
 import { processScan, recropCell, requestPreview, requestBinaryPreview } from './scanclient.js';
 import { buildGlyphTable, layoutDocument, lineStepMM, SENTINEL_START, SENTINEL_END } from './layout.js';
@@ -31,6 +31,7 @@ const TEST_PHRASE = 'Съешь ещё этих мягких французск�
 
 const state = {
   profile: newProfile(),
+  baseGlyphs: {},          // образцы из сохранённого/загруженного профиля
   settings: createSettings(),
   cells: new Map(),        // pageIndex -> массив ячеек воркера
   manual: [],              // образцы варианта B: {key, sample}
@@ -91,11 +92,54 @@ function makeProfileSample(s, ppm, label) {
   });
 }
 
+/** Копия образца без внутренних кешей canvas. */
+function cleanSample(s) {
+  const e = s.entry || { x: 0, y: s.baseline || 0 };
+  const x = s.exit || { x: s.w || 0, y: s.baseline || 0 };
+  return {
+    mask: s.mask, w: s.w, h: s.h,
+    entry: { x: e.x, y: e.y, ok: e.ok !== false },
+    exit: { x: x.x, y: x.y, ok: x.ok !== false },
+    baseline: s.baseline, ppm: s.ppm, label: s.label ?? null,
+  };
+}
+
+function cleanGlyphs(glyphs) {
+  const out = {};
+  for (const [k, arr] of Object.entries(glyphs || {})) {
+    if (Array.isArray(arr)) out[k] = arr.filter(Boolean).map(cleanSample);
+  }
+  return out;
+}
+
+/** Показать загруженный профиль на экране проверки ячеек. */
+function hydrateReviewFromProfile() {
+  state.cells.clear();
+  const pools = {};
+  for (const [k, arr] of Object.entries(state.profile.glyphs || {})) {
+    pools[k] = (arr || []).slice();
+  }
+  buildTemplatePlan().forEach((items, pageIdx) => {
+    const cells = items.map((item) => {
+      const s = pools[item.key]?.shift();
+      if (!s) return { key: item.key, label: item.label, empty: true, fromProfile: true };
+      return {
+        key: item.key, label: item.label,
+        mask: sampleMask(s), w: s.w, h: s.h,
+        entry: s.entry, exit: s.exit, baseline: s.baseline,
+        empty: false, fromProfile: true,
+      };
+    });
+    if (cells.some((c) => !c.empty)) state.cells.set(pageIdx, cells);
+  });
+}
+
 /* ============================== профиль ============================== */
 
 function rebuildProfile() {
   const p = state.profile;
-  p.glyphs = {};
+  // Не теряем образцы открытого/сохранённого профиля при последующих rebuild-ах.
+  p.glyphs = cleanGlyphs(state.baseGlyphs);
 
   // A — ячейки шаблона
   for (const cells of state.cells.values()) {
@@ -132,7 +176,10 @@ function rebuildProfile() {
 function profileSummary() {
   const st = profileStats(state.profile);
   const sources = [];
-  if (state.cells.size) sources.push(`шаблон (${state.cells.size} л.)`);
+  const fromProfile = Array.from(state.cells.values())
+    .some((cs) => cs.some((c) => c && c.fromProfile));
+  if (state.cells.size && !fromProfile) sources.push(`шаблон (${state.cells.size} л.)`);
+  if (fromProfile) sources.push('сохранённый профиль');
   if (state.manual.length) sources.push(`разметка (${state.manual.length})`);
   if (state.drawn.length) sources.push(`рисование (${state.drawn.length})`);
   if (state.fontData) sources.push(`шрифт «${state.fontData.fontName}»`);
@@ -459,6 +506,11 @@ function renderReviewGrid() {
 }
 
 async function openCropEditor(pageIdx, cellIdx) {
+  const existing = state.cells.get(pageIdx)?.[cellIdx];
+  if (existing?.fromProfile) {
+    toast('Этот образец загружен из профиля. Для перекадровки заново загрузите фото шаблона.', true);
+    return;
+  }
   const preview = await requestPreview(1500);
   if (!preview) { toast('Нет обработанного изображения', true); return; }
   const cells = state.cells.get(pageIdx);
@@ -796,6 +848,8 @@ function initProfileUI() {
 
   $('#btn-profile-save').addEventListener('click', async () => {
     state.profile.name = $('#profile-name').value || 'Мой почерк';
+    state.profile.modified = new Date().toISOString();
+    state.baseGlyphs = cleanGlyphs(state.profile.glyphs);
     try {
       await saveProfileToDB(state.profile);
       await refreshDBList(state.profile.id);
@@ -834,31 +888,42 @@ function initProfileUI() {
   $('#btn-db-load').addEventListener('click', async () => {
     const id = $('#db-profiles').value;
     if (!id) { toast('Выберите профиль из списка', true); return; }
-    const p = await loadProfileFromDB(id);
-    if (p) { adoptProfile(p); toast(`Открыт «${p.name}»`); }
-    else toast('Профиль не найден', true);
+    try {
+      const p = await loadProfileFromDB(id);
+      if (p) { adoptProfile(p); toast(`Открыт «${p.name}»`); }
+      else toast('Профиль не найден', true);
+    } catch (e) {
+      toast('Не удалось открыть профиль: ' + e.message, true);
+    }
   });
 
   $('#btn-db-delete').addEventListener('click', async () => {
     const id = $('#db-profiles').value;
     if (!id) { toast('Выберите профиль', true); return; }
-    await deleteProfileFromDB(id);
-    await refreshDBList();
-    toast('Профиль удалён');
+    try {
+      await deleteProfileFromDB(id);
+      await refreshDBList();
+      toast('Профиль удалён');
+    } catch (e) {
+      toast('Не удалось удалить: ' + e.message, true);
+    }
   });
 }
 
 function adoptProfile(p) {
+  state.baseGlyphs = cleanGlyphs(p.glyphs);
   state.profile = p;
   state.cells.clear();
   state.manual = [];
   state.drawn = [];
-  state.fontData = p.source === 'font' ? state.fontData : null;
-  // Снимки образцов уже в профиле — экран проверки покажет их как загруженные.
+  // Образцы уже лежат в профиле — повторно добавлять их из fontData не нужно.
+  state.fontData = null;
   $('#profile-name').value = p.name;
   rebuildProfile();
+  hydrateReviewFromProfile();
   fillReviewPages();
   renderReviewGrid();
+  updateProfileInfo();
   recompute();
   void contactSheet;
 }

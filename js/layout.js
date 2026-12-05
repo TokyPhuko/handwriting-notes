@@ -40,13 +40,15 @@ export function buildGlyphTable(profile, sizeMM) {
           w: (s.w / ppm) * k,
           h: (s.h / ppm) * k,
           base,
-          entry: { x: (s.entry.x / ppm) * k, y: (s.entry.y / ppm) * k },
-          exit: { x: (s.exit.x / ppm) * k, y: (s.exit.y / ppm) * k },
+          entry: { x: (s.entry.x / ppm) * k, y: (s.entry.y / ppm) * k, ok: s.entry.ok !== false },
+          exit: { x: (s.exit.x / ppm) * k, y: (s.exit.y / ppm) * k, ok: s.exit.ok !== false },
         };
       });
     if (!list.length) continue;
-    const entryOff = clamp(median(list.map((g) => g.entry.y - g.base)), -1.2, 1.2);
-    const exitOff = clamp(median(list.map((g) => g.exit.y - g.base)), -1.2, 1.2);
+    const good = list.filter((g) => g.entry.ok && g.exit.ok);
+    const basis = good.length ? good : list;
+    const entryOff = clamp(median(basis.map((g) => g.entry.y - g.base)), -1.2, 1.2);
+    const exitOff = clamp(median(basis.map((g) => g.exit.y - g.base)), -1.2, 1.2);
     for (const g of list) {
       g.entry.y = g.base + entryOff;
       g.exit.y = g.base + exitOff;
@@ -93,13 +95,15 @@ export function missingChars(word, table) {
  * Расстановка единиц слова «по якорям».
  * @param {{key:string}[]} units
  * @param {object} table
- * @param {object} opts {overlapMM, anchorStrength, anchorClampMM, jitterBaselineMM, rng, lastVariant}
+ * @param {object} opts {overlapMM, anchorStrength, anchorClampMM, rejectJoinMM, skipJoinGapMM, jitterBaselineMM, rng, lastVariant}
  * @returns {{placements:Array, minX:number, maxX:number, width:number}}
  */
 export function joinUnits(units, table, opts = {}) {
   const overlap = opts.overlapMM ?? 0.6;
   const strength = opts.anchorStrength ?? 0.65;
   const clampMM = opts.anchorClampMM ?? 2.2;
+  const rejectMM = opts.rejectJoinMM ?? 0.8;
+  const skipGap = opts.skipJoinGapMM ?? 0.5;
   const jitter = opts.jitterBaselineMM ?? 0;
   const rng = opts.rng || Math.random;
   const lastVariant = opts.lastVariant || {};
@@ -121,7 +125,7 @@ export function joinUnits(units, table, opts = {}) {
       const x = prevExit ? prevExit.x - overlap : 0;
       const y = anchorCorr;
       placements.push({ key, sample: null, x, y, w: missingAdv, h: 0, base: 0, rot: 0, scale: 1, alpha: 1, missing: true });
-      prevExit = { x: x + missingAdv, off: prevExit ? prevExit.off : 0 };
+      prevExit = { x: x + missingAdv, off: prevExit ? prevExit.off : 0, ok: false };
       if (i === 0) { minX = x; maxX = x + missingAdv; } else { minX = Math.min(minX, x); maxX = Math.max(maxX, x + missingAdv); }
       continue;
     }
@@ -137,13 +141,23 @@ export function joinUnits(units, table, opts = {}) {
 
     let x;
     let y;
+    let skippedJoin = false;
     if (prevExit === null) {
       x = 0;
       y = -g.base + anchorCorr;
     } else {
-      const wanted = clamp(prevExit.off - entryOff, -clampMM, clampMM);
-      anchorCorr = lerp(anchorCorr, wanted, strength);
-      x = prevExit.x - g.entry.x - overlap;
+      const wanted = prevExit.off - entryOff;
+      // Ненадёжный якорь или слишком большая разница высот — не рисуем кривой
+      // стык: ставим маленький просвет и возвращаем букву на линию.
+      skippedJoin = prevExit.ok === false || g.entry.ok === false || g.exit.ok === false
+        || Math.abs(wanted) > rejectMM;
+      if (skippedJoin) {
+        anchorCorr = lerp(anchorCorr, 0, strength);
+        x = prevExit.x + skipGap - g.entry.x;
+      } else {
+        anchorCorr = lerp(anchorCorr, clamp(wanted, -clampMM, clampMM), strength);
+        x = prevExit.x - g.entry.x - overlap;
+      }
       y = -g.base + anchorCorr;
     }
     if (jitter > 0) y += (rng() * 2 - 1) * jitter;
@@ -159,10 +173,11 @@ export function joinUnits(units, table, opts = {}) {
       rot: 0,
       scale: 1,
       alpha: 1,
+      skippedJoin,
     });
     // Следующая буква ориентируется на «идеальный» выход у базовой линии,
     // а не на уже смещённую визуально позицию предыдущей.
-    prevExit = { x: x + g.exit.x, off: exitOff };
+    prevExit = { x: x + g.exit.x, off: exitOff, ok: g.exit.ok !== false };
     if (i === 0) { minX = x; maxX = x + g.w; } else { minX = Math.min(minX, x); maxX = Math.max(maxX, x + g.w); }
   }
   return { placements, minX, maxX, width: maxX - minX };
@@ -299,6 +314,8 @@ export function layoutDocument(text, table, st, specials = []) {
         overlapMM: st.overlapMM,
         anchorStrength: st.anchorStrength,
         anchorClampMM: st.anchorClampMM,
+        rejectJoinMM: st.rejectJoinMM,
+        skipJoinGapMM: st.skipJoinGapMM ?? Math.min(0.8, Math.max(0.2, st.sizeMM * 0.08)),
         jitterBaselineMM: 0,
         missingAdvanceMM: st.sizeMM * 0.55,
         rng,
@@ -341,6 +358,8 @@ export function measureWord(word, table, st) {
     overlapMM: st.overlapMM,
     anchorStrength: st.anchorStrength,
     anchorClampMM: st.anchorClampMM,
+    rejectJoinMM: st.rejectJoinMM,
+    skipJoinGapMM: st.skipJoinGapMM,
     rng: Math.random,
   });
   return j.width;

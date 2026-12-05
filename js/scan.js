@@ -440,6 +440,7 @@ function medianOf(values) {
  * Ищем не просто крайний столбец чернил, а ближайший к краю столбец, у которого
  * середина лежит у базовой линии. Так точка, случайно попавшая на крючок/точку
  * выше линии, не становится якорем и не «дёргает» следующую букву.
+ * ok=false означает, что у линии не нашлось чернил: такой стык пропускается.
  */
 export function computeAnchors(mask, w, h, base) {
   const band = Math.max(2, Math.round(h * 0.12)); // зона у линии, px
@@ -452,10 +453,10 @@ export function computeAnchors(mask, w, h, base) {
       for (let y = 0; y < h; y++) if (mask[y * w + x]) ys.push(y);
       if (!ys.length) continue;
       const y = medianOf(ys);
-      if (!fallback) fallback = { x, y };
-      if (base == null || Math.abs(y - base) <= band) return { x, y };
+      if (!fallback) fallback = { x, y, ok: false };
+      if (base == null || Math.abs(y - base) <= band) return { x, y, ok: true };
     }
-    return fallback || { x: fromLeft ? 0 : w - 1, y: base ?? h / 2 };
+    return fallback || { x: fromLeft ? 0 : w - 1, y: base ?? h / 2, ok: false };
   };
   return {
     entry: scanSide(true),

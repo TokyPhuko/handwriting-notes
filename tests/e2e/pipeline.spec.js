@@ -11,12 +11,12 @@ test.setTimeout(300_000);
  */
 const buildSheetPhoto = async (page, { pageIndex = 0, jpeg = false } = {}) => {
   const b64 = await page.evaluate(async ({ pageIndex, jpeg }) => {
-    const { makeTemplateCanvas, templatePageItems } = await import('/js/template.js');
+    const { makeTemplateCanvas, templatePageItems, templatePageCount } = await import('/js/template.js');
     const { cellRects, computeHomography, sampleBilinear, PX_PER_MM } = await import('/js/scan.js');
 
     const P = 6;
     const k = P / PX_PER_MM; // cellRects отдаёт координаты в PX_PER_MM — пересчитываем в P
-    const total = 3;
+    const total = templatePageCount();
     const sheet = makeTemplateCanvas(pageIndex, P, total);
     const ctx = sheet.getContext('2d');
     const items = templatePageItems(pageIndex);
@@ -143,6 +143,18 @@ test('нарезка ячеек с наклонённого фото, профи
   const chars = Number(/Символов: (\d+)/.exec(info)[1]);
   expect(chars, `собрано символов: ${info}`).toBeGreaterThan(70);
   expect(info).toContain('Высота строчных');
+
+  // --- Шаг 3b: сохранение в IndexedDB и перезагрузка страницы ---
+  await page.click('.tab[data-tab="profile"]');
+  await page.click('#btn-profile-save');
+  await expect(page.locator('#db-profiles option')).not.toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#statusbar')?.textContent.includes('план'));
+  await expect.poll(async () => {
+    const t = (await page.locator('#profile-info').textContent()) || '';
+    const m = /Символов: (\d+)/.exec(t);
+    return m ? Number(m[1]) : 0;
+  }, { timeout: 30_000 }).toBeGreaterThan(70);
 
   // Экран проверки: сетка заполнена.
   await expect(page.locator('#sample-grid .sample-cell')).toHaveCount(cellsPage0);

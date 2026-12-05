@@ -31,15 +31,15 @@ export function newProfile(name = 'Мой почерк') {
 
 /**
  * Образец символа.
- * mask: Uint8Array 0/1 по обрезанному bbox; entry/exit — точки штриха в px маски;
- * baseline — y базовой линии в px маски (от верха обрезки).
+ * mask: Uint8Array 0/1 по обрезанному bbox; entry/exit — точки штриха в px маски
+ * (ok=false — якорь ненадёжен); baseline — y базовой линии в px маски.
  */
 export function makeSample({ mask, w, h, entry, exit, baseline, label, ppm }) {
   return {
     mask: bytesToBase64(mask),
     w, h,
-    entry: { x: entry.x, y: entry.y },
-    exit: { x: exit.x, y: exit.y },
+    entry: { x: entry.x, y: entry.y, ok: entry.ok !== false },
+    exit: { x: exit.x, y: exit.y, ok: exit.ok !== false },
     baseline,
     ppm: ppm || 10,
     label: label ?? null,
@@ -269,7 +269,9 @@ export function profileToJSON(profile) {
   for (const [k, arr] of Object.entries(profile.glyphs)) {
     glyphs[k] = arr.map((s) => ({
       mask: s.mask, w: s.w, h: s.h,
-      entry: s.entry, exit: s.exit, baseline: s.baseline,
+      entry: { x: s.entry.x, y: s.entry.y, ok: s.entry.ok !== false },
+      exit: { x: s.exit.x, y: s.exit.y, ok: s.exit.ok !== false },
+      baseline: s.baseline, ppm: s.ppm,
       label: s.label ?? null,
     }));
   }

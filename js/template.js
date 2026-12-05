@@ -38,6 +38,7 @@ export function buildTemplatePlan() {
   for (let i = 0; i < items.length; i += perPage) {
     pages.push(items.slice(i, i + perPage));
   }
+  pages.push([]); // чистый белый лист в конце — для черновика/свободной записи
   return pages;
 }
 
@@ -69,6 +70,12 @@ export function paintTemplatePage(ctx, pageIndex, pxPerMM, opts = {}) {
   ctx.save();
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
+
+  // Последняя страница плана — просто чистый лист, без маркеров и подписей.
+  if (!items.length) {
+    ctx.restore();
+    return;
+  }
 
   // Угловые маркеры (заливка — для распознавания перспективы).
   ctx.fillStyle = '#000000';
